@@ -3,7 +3,8 @@
 # Antes del primer despliegue (solo una vez):
 #   Repositorio > Settings > Pages > Build and deployment > Source: "GitHub Actions"
 #
-# Después: git push y el juego queda en https://<usuario>.github.io/<repositorio>/
+# Solo tienes que subir al repositorio este archivo (en .github/workflows/) y el .zip del proyecto.
+# Después: el push lanza el despliegue y el juego queda en https://<usuario>.github.io/<repositorio>/
 name: Deploy a GitHub Pages
 
 on:
@@ -27,19 +28,47 @@ jobs:
       - name: Descargar código
         uses: actions/checkout@v4
 
+      # Solo hace falta subir al repositorio ESTE archivo y el .zip del proyecto.
+      # Si hay un .zip en la raíz se descomprime aquí; si no, se busca el proyecto ya extraído.
+      - name: Preparar el proyecto
+        id: proj
+        run: |
+          set -e
+          ZIP=$(find . -maxdepth 1 -name '*.zip' | sort | head -n1)
+          if [ -n "$ZIP" ]; then
+            echo "Descomprimiendo $ZIP"
+            mkdir -p _neon_build
+            unzip -q -o "$ZIP" -d _neon_build
+            SEARCH=_neon_build
+          else
+            SEARCH=.
+          fi
+          P=$(find "$SEARCH" -maxdepth 3 -name package.json -not -path '*/node_modules/*' | awk '{print length, $0}' | sort -n | head -n1 | cut -d' ' -f2-)
+          if [ -z "$P" ]; then
+            echo "::error::No encontré el proyecto. Sube al repositorio el archivo .zip de NEON COAST (junto a este workflow), sin descomprimirlo."
+            exit 1
+          fi
+          DIR=$(dirname "$P")
+          DIR=${DIR#./}
+          echo "Proyecto en: $DIR"
+          echo "dir=$DIR" >> "$GITHUB_OUTPUT"
+
       - name: Instalar Node.js
         uses: actions/setup-node@v4
         with:
           node-version: 22
 
       - name: Instalar dependencias
+        working-directory: ${{ steps.proj.outputs.dir }}
         run: |
           if [ -f package-lock.json ]; then npm ci --no-audit --no-fund; else npm install --no-audit --no-fund; fi
 
       - name: Pruebas de lógica del juego
+        working-directory: ${{ steps.proj.outputs.dir }}
         run: npm test
 
       - name: Compilar
+        working-directory: ${{ steps.proj.outputs.dir }}
         run: npm run build
 
       - name: Configurar Pages
@@ -48,7 +77,7 @@ jobs:
       - name: Subir artefacto
         uses: actions/upload-pages-artifact@v3
         with:
-          path: dist
+          path: ${{ steps.proj.outputs.dir }}/dist
 
   deploy:
     needs: build
