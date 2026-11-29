@@ -67,8 +67,14 @@ jobs:
         working-directory: ${{ steps.proj.outputs.dir }}
         run: npm test
 
+      # Opcional (multijugador): define en Settings > Secrets and variables > Actions > Variables
+      #   SUPABASE_URL y SUPABASE_ANON_KEY. Son públicas por diseño (la seguridad la dan las políticas RLS).
+      # Si no las defines, el jugador puede pegarlas dentro del juego.
       - name: Compilar
         working-directory: ${{ steps.proj.outputs.dir }}
+        env:
+          VITE_SUPABASE_URL: ${{ vars.SUPABASE_URL }}
+          VITE_SUPABASE_ANON_KEY: ${{ vars.SUPABASE_ANON_KEY }}
         run: npm run build
 
       - name: Configurar Pages
